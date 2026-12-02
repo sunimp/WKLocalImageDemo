@@ -1,0 +1,7 @@
+.DS_Store
+DerivedData/
+.build/
+.swiftpm/
+xcuserdata/
+*.xcresult
+Web/node_modules/
