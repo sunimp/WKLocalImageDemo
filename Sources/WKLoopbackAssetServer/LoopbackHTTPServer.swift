@@ -89,9 +89,14 @@ public final class LoopbackHTTPServer: Sendable {
 
     private let queue = DispatchQueue(label: "com.sunimp.wklocalasset.loopback-http", qos: .userInitiated)
     private let handler: RequestHandler
+    private let tlsIdentity: LoopbackTLSIdentity?
     private let state = OSAllocatedUnfairLock(initialState: State())
 
-    public init(handler: @escaping RequestHandler) {
+    public init(
+        tlsIdentity: LoopbackTLSIdentity? = nil,
+        handler: @escaping RequestHandler
+    ) {
+        self.tlsIdentity = tlsIdentity
         self.handler = handler
     }
 
@@ -103,8 +108,12 @@ public final class LoopbackHTTPServer: Sendable {
         state.withLock { $0.port }
     }
 
+    public var scheme: String {
+        tlsIdentity == nil ? "http" : "https"
+    }
+
     public var baseURLString: String? {
-        port.map { "http://127.0.0.1:\($0)" }
+        port.map { "\(scheme)://127.0.0.1:\($0)" }
     }
 
     public var isRunning: Bool {
@@ -119,8 +128,13 @@ public final class LoopbackHTTPServer: Sendable {
         }
         stop()
 
-        let parameters = NWParameters.tcp
-        parameters.allowLocalEndpointReuse = true
+        let parameters: NWParameters
+        if let tlsIdentity {
+            parameters = tlsIdentity.makeTLSParameters()
+        } else {
+            parameters = NWParameters.tcp
+            parameters.allowLocalEndpointReuse = true
+        }
         parameters.requiredLocalEndpoint = NWEndpoint.hostPort(
             host: NWEndpoint.Host("127.0.0.1"),
             port: .any

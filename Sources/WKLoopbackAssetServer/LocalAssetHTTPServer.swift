@@ -27,18 +27,21 @@ public protocol WKLoopbackRoutePlugin: Sendable {
 /// - `plugins` 扩展点：按需挂载自定义业务路由
 public final class LocalAssetHTTPServer: Sendable {
     public let authToken: String
+    public let tlsIdentity: LoopbackTLSIdentity?
     private let server: LoopbackHTTPServer
 
     public init(
         repository: LocalImageRepository,
         corsPolicy: CORSPolicy = CORSPolicy(),
         authToken: String = UUID().uuidString.replacingOccurrences(of: "-", with: ""),
+        tlsIdentity: LoopbackTLSIdentity? = nil,
         plugins: [any WKLoopbackRoutePlugin] = []
     ) {
         self.authToken = authToken
+        self.tlsIdentity = tlsIdentity
         let token = authToken
 
-        self.server = LoopbackHTTPServer { request in
+        self.server = LoopbackHTTPServer(tlsIdentity: tlsIdentity) { request in
             let origin = request.header("origin")
 
             // CORS Preflight 放行并回显 Allow-Headers

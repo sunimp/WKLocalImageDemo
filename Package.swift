@@ -29,6 +29,9 @@ let package = Package(
         .target(
             name: "WKLoopbackAssetServer",
             dependencies: ["WKLocalAssetCore"],
+            resources: [
+                .process("Resources"),
+            ],
             swiftSettings: swiftSettings
         ),
         .target(

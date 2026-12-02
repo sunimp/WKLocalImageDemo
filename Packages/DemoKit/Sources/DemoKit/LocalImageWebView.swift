@@ -10,27 +10,36 @@ import SwiftUI
 import WebKit
 import WKLocalAssetKit
 
-/// 包装 WKWebView：直接加载真实远端 HTTPS 页面，并在 `.atDocumentStart` 注入一次性 Loopback 地址与 Token。
+/// 包装 WKWebView：直接加载真实远端 HTTPS 页面，
+/// 在 `.atDocumentStart` 注入一次性 Loopback HTTPS 地址与 Token，
+/// 并通过 `WKNavigationDelegate` 仅对本机 `127.0.0.1` 的精确匹配证书放行 TLS challenge。
 public struct LocalImageWebView: UIViewRepresentable {
     public let url: URL
     public let loopbackConfig: [String: Any]
+    public let tlsIdentity: LoopbackTLSIdentity?
     public let selectedImage: LocalImageItem?
     public let reloadToken: UUID
 
     public init(
         url: URL,
         loopbackConfig: [String: Any],
+        tlsIdentity: LoopbackTLSIdentity?,
         selectedImage: LocalImageItem?,
         reloadToken: UUID
     ) {
         self.url = url
         self.loopbackConfig = loopbackConfig
+        self.tlsIdentity = tlsIdentity
         self.selectedImage = selectedImage
         self.reloadToken = reloadToken
     }
 
     public func makeCoordinator() -> Coordinator {
-        Coordinator(reloadToken: reloadToken, selectedImageID: selectedImage?.id)
+        Coordinator(
+            reloadToken: reloadToken,
+            selectedImageID: selectedImage?.id,
+            tlsIdentity: tlsIdentity
+        )
     }
 
     public func makeUIView(context: Context) -> WKWebView {
@@ -50,6 +59,7 @@ public struct LocalImageWebView: UIViewRepresentable {
         config.userContentController = userContentController
 
         let webView = WKWebView(frame: .zero, configuration: config)
+        webView.navigationDelegate = context.coordinator
         webView.scrollView.contentInsetAdjustmentBehavior = .never
         webView.isOpaque = false
         webView.backgroundColor = .clear
@@ -94,13 +104,31 @@ public struct LocalImageWebView: UIViewRepresentable {
         webView.evaluateJavaScript("window.__ON_NATIVE_SELECT_IMAGE__?.(\(json));")
     }
 
-    public final class Coordinator {
+    public final class Coordinator: NSObject, WKNavigationDelegate {
         var lastReloadToken: UUID
         var lastSelectedImageID: String?
+        let tlsIdentity: LoopbackTLSIdentity?
 
-        init(reloadToken: UUID, selectedImageID: String?) {
+        init(
+            reloadToken: UUID,
+            selectedImageID: String?,
+            tlsIdentity: LoopbackTLSIdentity?
+        ) {
             self.lastReloadToken = reloadToken
             self.lastSelectedImageID = selectedImageID
+            self.tlsIdentity = tlsIdentity
+        }
+
+        public func webView(
+            _ webView: WKWebView,
+            didReceive challenge: URLAuthenticationChallenge,
+            completionHandler: @escaping @MainActor (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
+        ) {
+            if let credential = tlsIdentity?.credential(for: challenge) {
+                completionHandler(.useCredential, credential)
+                return
+            }
+            completionHandler(.performDefaultHandling, nil)
         }
     }
 }

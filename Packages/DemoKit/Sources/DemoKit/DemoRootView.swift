@@ -188,6 +188,7 @@ public struct DemoRootView: View {
                 LocalImageWebView(
                     url: viewModel.remoteWebURL,
                     loopbackConfig: viewModel.buildLoopbackConfig(),
+                    tlsIdentity: viewModel.tlsIdentity,
                     selectedImage: viewModel.selectedImage,
                     reloadToken: viewModel.reloadToken
                 )

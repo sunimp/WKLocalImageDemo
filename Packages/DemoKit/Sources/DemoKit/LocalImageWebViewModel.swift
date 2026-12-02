@@ -27,7 +27,8 @@ public final class LocalImageWebViewModel {
     public let repository: LocalImageRepository
     public private(set) var loopbackBaseURL: String?
     public private(set) var loopbackToken: String = ""
-    public private(set) var statusMessage = "正在启动本机 Loopback HTTP 服务..."
+    public private(set) var tlsIdentity: LoopbackTLSIdentity?
+    public private(set) var statusMessage = "正在启动本机 Loopback HTTPS 服务..."
     public private(set) var images: [LocalImageItem] = []
     public var selectedScopeFilter: ImageSourceScope?
     public private(set) var selectedImage: LocalImageItem?
@@ -58,17 +59,20 @@ public final class LocalImageWebViewModel {
             try repository.prepareSandboxSeedsIfNeeded()
             refreshImages()
 
+            let identity = try LoopbackTLSIdentity.bundled()
             let corsPolicy = CORSPolicy(allowedOrigins: [allowedOrigin])
             let server = LocalAssetHTTPServer(
                 repository: repository,
                 corsPolicy: corsPolicy,
+                tlsIdentity: identity,
                 plugins: [DemoLoopbackRoutesPlugin(repository: repository)]
             )
             let port = try await server.start()
+            self.tlsIdentity = identity
             self.assetServer = server
-            self.loopbackBaseURL = "http://127.0.0.1:\(port)"
+            self.loopbackBaseURL = "https://127.0.0.1:\(port)"
             self.loopbackToken = server.authToken
-            self.statusMessage = "Loopback :\(port) · HTTPS Origin \(allowedOrigin)"
+            self.statusMessage = "Loopback HTTPS :\(port) · Origin \(allowedOrigin)"
         } catch {
             self.statusMessage = "启动失败: \(error.localizedDescription)"
         }
