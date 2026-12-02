@@ -11,8 +11,10 @@ import Observation
 import UIKit
 import WKLocalAssetKit
 
-/// 基于 iOS 17 `@Observable` 管理本地图片仓储与 `WKURLSchemeHandler` 实例，
-/// WKWebView 直接加载远端 HTTPS React 页面（部署于 GitHub Pages）。
+/// 基于 iOS 17 `@Observable` 管理真实远端 HTTPS WKWebView 与 `LocalAssetHTTPServer`（127.0.0.1）。
+///
+/// 保持 WKWebView 真实 `https://sunimp.github.io` Origin（Cookie / LocalStorage 完全原生不隔离），
+/// 同时利用 W3C / WebKit 对 `127.0.0.1` 的 Potentially Trustworthy 豁免，让 HTTPS 页面无阻 `fetch()` 本地图片。
 @Observable
 @MainActor
 public final class LocalImageWebViewModel {
@@ -22,33 +24,28 @@ public final class LocalImageWebViewModel {
     public static let defaultAllowedOrigin = "https://sunimp.github.io"
 
     public let remoteWebURL: URL
-    public let schemeName: String
     public let repository: LocalImageRepository
-    public let schemeHandler: LocalImageSchemeHandler
-
+    public private(set) var loopbackBaseURL: String?
+    public private(set) var loopbackToken: String = ""
+    public private(set) var statusMessage = "正在启动本机 Loopback HTTP 服务..."
     public private(set) var images: [LocalImageItem] = []
     public var selectedScopeFilter: ImageSourceScope?
     public private(set) var selectedImage: LocalImageItem?
     public private(set) var reloadToken = UUID()
 
+    @ObservationIgnored
+    private let allowedOrigin: String
+    @ObservationIgnored
+    private var assetServer: LocalAssetHTTPServer?
+
     public init(
         bundle: Bundle = .main,
         remoteWebURL: URL = LocalImageWebViewModel.defaultRemoteHTTPSURL,
-        allowedOrigin: String = LocalImageWebViewModel.defaultAllowedOrigin,
-        schemeName: String = LocalImageSchemeHandler.defaultScheme
+        allowedOrigin: String = LocalImageWebViewModel.defaultAllowedOrigin
     ) {
         self.remoteWebURL = remoteWebURL
-        self.schemeName = schemeName
-        let repo = LocalImageRepository.makeDefault(bundle: bundle)
-        self.repository = repo
-
-        let corsPolicy = CORSPolicy(allowedOrigins: [allowedOrigin])
-        self.schemeHandler = LocalImageSchemeHandler(
-            scheme: schemeName,
-            repository: repo,
-            corsPolicy: corsPolicy,
-            plugins: [DemoSchemeRoutesPlugin(repository: repo)]
-        )
+        self.allowedOrigin = allowedOrigin
+        self.repository = LocalImageRepository.makeDefault(bundle: bundle)
     }
 
     public var filteredImages: [LocalImageItem] {
@@ -56,9 +53,35 @@ public final class LocalImageWebViewModel {
         return images.filter { $0.scope == selectedScopeFilter }
     }
 
-    public func prepareLocalAssets() {
-        try? repository.prepareSandboxSeedsIfNeeded()
-        refreshImages()
+    public func startServices() async {
+        do {
+            try repository.prepareSandboxSeedsIfNeeded()
+            refreshImages()
+
+            let corsPolicy = CORSPolicy(allowedOrigins: [allowedOrigin])
+            let server = LocalAssetHTTPServer(
+                repository: repository,
+                corsPolicy: corsPolicy,
+                plugins: [DemoLoopbackRoutesPlugin(repository: repository)]
+            )
+            let port = try await server.start()
+            self.assetServer = server
+            self.loopbackBaseURL = "http://127.0.0.1:\(port)"
+            self.loopbackToken = server.authToken
+            self.statusMessage = "Loopback :\(port) · HTTPS Origin \(allowedOrigin)"
+        } catch {
+            self.statusMessage = "启动失败: \(error.localizedDescription)"
+        }
+    }
+
+    /// 结构化并发监听 App 回前台，自动确保 Loopback HTTP Server 存活。
+    public func observeForegroundRecovery() async {
+        for await _ in NotificationCenter.default.notifications(named: UIApplication.willEnterForegroundNotification) {
+            if let assetServer, !assetServer.isRunning, let newPort = try? await assetServer.start() {
+                loopbackBaseURL = "http://127.0.0.1:\(newPort)"
+                statusMessage = "Loopback :\(newPort) (前台恢复)"
+            }
+        }
     }
 
     public func refreshImages() {
@@ -99,9 +122,10 @@ public final class LocalImageWebViewModel {
         }
     }
 
-    public func buildSchemeConfig() -> [String: Any] {
+    public func buildLoopbackConfig() -> [String: Any] {
         var config: [String: Any] = [
-            "scheme": schemeName,
+            "baseUrl": loopbackBaseURL ?? "",
+            "token": loopbackToken,
             "iosVersion": UIDevice.current.systemVersion,
         ]
         if let selectedImage {

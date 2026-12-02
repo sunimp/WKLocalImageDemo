@@ -10,27 +10,21 @@ import SwiftUI
 import WebKit
 import WKLocalAssetKit
 
-/// 包装 WKWebView，仅注册 `WKURLSchemeHandler`，加载远端 HTTPS H5 页面。
+/// 包装 WKWebView：直接加载真实远端 HTTPS 页面，并在 `.atDocumentStart` 注入一次性 Loopback 地址与 Token。
 public struct LocalImageWebView: UIViewRepresentable {
     public let url: URL
-    public let schemeName: String
-    public let schemeHandler: LocalImageSchemeHandler
-    public let schemeConfig: [String: Any]
+    public let loopbackConfig: [String: Any]
     public let selectedImage: LocalImageItem?
     public let reloadToken: UUID
 
     public init(
         url: URL,
-        schemeName: String,
-        schemeHandler: LocalImageSchemeHandler,
-        schemeConfig: [String: Any],
+        loopbackConfig: [String: Any],
         selectedImage: LocalImageItem?,
         reloadToken: UUID
     ) {
         self.url = url
-        self.schemeName = schemeName
-        self.schemeHandler = schemeHandler
-        self.schemeConfig = schemeConfig
+        self.loopbackConfig = loopbackConfig
         self.selectedImage = selectedImage
         self.reloadToken = reloadToken
     }
@@ -42,13 +36,12 @@ public struct LocalImageWebView: UIViewRepresentable {
     public func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
         config.allowsInlineMediaPlayback = true
-        config.setURLSchemeHandler(schemeHandler, forURLScheme: schemeName)
 
         let userContentController = WKUserContentController()
-        if let jsonData = try? JSONSerialization.data(withJSONObject: schemeConfig),
+        if let jsonData = try? JSONSerialization.data(withJSONObject: loopbackConfig),
            let jsonString = String(data: jsonData, encoding: .utf8) {
             let script = WKUserScript(
-                source: "window.__NATIVE_SCHEME_CONFIG__ = \(jsonString);",
+                source: "window.__NATIVE_LOOPBACK_CONFIG__ = \(jsonString);",
                 injectionTime: .atDocumentStart,
                 forMainFrameOnly: true
             )
@@ -62,14 +55,18 @@ public struct LocalImageWebView: UIViewRepresentable {
         webView.backgroundColor = .clear
         webView.isInspectable = true
 
-        webView.load(URLRequest(url: url))
+        var request = URLRequest(url: url)
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        webView.load(request)
         return webView
     }
 
     public func updateUIView(_ uiView: WKWebView, context: Context) {
         if context.coordinator.lastReloadToken != reloadToken {
             context.coordinator.lastReloadToken = reloadToken
-            uiView.load(URLRequest(url: url))
+            var request = URLRequest(url: url)
+            request.cachePolicy = .reloadIgnoringLocalCacheData
+            uiView.load(request)
             return
         }
 

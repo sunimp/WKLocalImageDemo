@@ -6,4 +6,4 @@
 //
 
 @_exported import WKLocalAssetCore
-@_exported import WKSchemeAssetHandler
+@_exported import WKLoopbackAssetServer

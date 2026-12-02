@@ -23,8 +23,9 @@ public struct DemoRootView: View {
         .padding(.top, 6)
         .padding(.bottom, 8)
         .background(Color(uiColor: .systemGroupedBackground))
-        .onAppear {
-            viewModel.prepareLocalAssets()
+        .task {
+            await viewModel.startServices()
+            await viewModel.observeForegroundRecovery()
         }
     }
 
@@ -183,14 +184,22 @@ public struct DemoRootView: View {
                 Divider()
             }
 
-            LocalImageWebView(
-                url: viewModel.remoteWebURL,
-                schemeName: viewModel.schemeName,
-                schemeHandler: viewModel.schemeHandler,
-                schemeConfig: viewModel.buildSchemeConfig(),
-                selectedImage: viewModel.selectedImage,
-                reloadToken: viewModel.reloadToken
-            )
+            if viewModel.loopbackBaseURL != nil {
+                LocalImageWebView(
+                    url: viewModel.remoteWebURL,
+                    loopbackConfig: viewModel.buildLoopbackConfig(),
+                    selectedImage: viewModel.selectedImage,
+                    reloadToken: viewModel.reloadToken
+                )
+            } else {
+                VStack(spacing: 10) {
+                    ProgressView()
+                    Text(viewModel.statusMessage)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
         }
         .background(Color(uiColor: .secondarySystemGroupedBackground))
         .clipShape(RoundedRectangle(cornerRadius: 14))

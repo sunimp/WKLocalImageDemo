@@ -15,11 +15,11 @@ let package = Package(
         .iOS(.v17),
     ],
     products: [
-        // 聚合伞模块：外部项目直接依赖此产品即可使用 WKURLSchemeHandler 本地资源方案。
+        // 聚合伞模块：外部项目只需依赖此产品即可让真实 HTTPS WKWebView 安全 fetch 本地资源。
         .library(name: "WKLocalAssetKit", targets: ["WKLocalAssetKit"]),
         // 按需单模块引入：
         .library(name: "WKLocalAssetCore", targets: ["WKLocalAssetCore"]),
-        .library(name: "WKSchemeAssetHandler", targets: ["WKSchemeAssetHandler"]),
+        .library(name: "WKLoopbackAssetServer", targets: ["WKLoopbackAssetServer"]),
     ],
     targets: [
         .target(
@@ -27,7 +27,7 @@ let package = Package(
             swiftSettings: swiftSettings
         ),
         .target(
-            name: "WKSchemeAssetHandler",
+            name: "WKLoopbackAssetServer",
             dependencies: ["WKLocalAssetCore"],
             swiftSettings: swiftSettings
         ),
@@ -35,7 +35,7 @@ let package = Package(
             name: "WKLocalAssetKit",
             dependencies: [
                 "WKLocalAssetCore",
-                "WKSchemeAssetHandler",
+                "WKLoopbackAssetServer",
             ],
             swiftSettings: swiftSettings
         ),
@@ -43,7 +43,7 @@ let package = Package(
             name: "WKLocalAssetKitTests",
             dependencies: [
                 "WKLocalAssetCore",
-                "WKSchemeAssetHandler",
+                "WKLoopbackAssetServer",
             ],
             swiftSettings: swiftSettings
         ),
