@@ -12,11 +12,9 @@
 		5513CD54B0E7C99437C80AEE /* DemoKit in Frameworks */ = {isa = PBXBuildFile; productRef = 62A9B1FA0E052F2ABE19274E /* DemoKit */; };
 		5D7E00A1DA2B00B6D65FC336 /* SampleImages in Resources */ = {isa = PBXBuildFile; fileRef = FB5A988C8E9333E46C5FEAE8 /* SampleImages */; };
 		ADC63B717817DE985BFDAD6C /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 8680F242F49E43CD3BC92C9C /* Assets.xcassets */; };
-		B01E17117DADD381D596E8E8 /* WebDist in Resources */ = {isa = PBXBuildFile; fileRef = 14C03F15C5D618F92BE94916 /* WebDist */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
-		14C03F15C5D618F92BE94916 /* WebDist */ = {isa = PBXFileReference; lastKnownFileType = folder; name = WebDist; path = App/Resources/WebDist; sourceTree = SOURCE_ROOT; };
 		47CBAD12CBE01F95052ED393 /* WKLocalImageDemoApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WKLocalImageDemoApp.swift; sourceTree = "<group>"; };
 		5D9C168D6132CBA4FD741551 /* WKLocalImageDemo.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = WKLocalImageDemo.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		8680F242F49E43CD3BC92C9C /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -43,7 +41,6 @@
 			children = (
 				8680F242F49E43CD3BC92C9C /* Assets.xcassets */,
 				FB5A988C8E9333E46C5FEAE8 /* SampleImages */,
-				14C03F15C5D618F92BE94916 /* WebDist */,
 			);
 			path = Resources;
 			sourceTree = "<group>";
@@ -151,7 +148,6 @@
 			files = (
 				ADC63B717817DE985BFDAD6C /* Assets.xcassets in Resources */,
 				5D7E00A1DA2B00B6D65FC336 /* SampleImages in Resources */,
-				B01E17117DADD381D596E8E8 /* WebDist in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

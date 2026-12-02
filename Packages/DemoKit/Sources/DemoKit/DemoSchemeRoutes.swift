@@ -107,6 +107,22 @@ public final class DemoSchemeRoutesPlugin: WKSchemeRoutePlugin {
         ]
 
         switch (context.method, route) {
+        case ("GET", "images"):
+            let encoded = repository.listImages().map { item -> [String: Any] in
+                [
+                    "id": item.id,
+                    "scope": item.scope.rawValue,
+                    "scopeDisplayName": item.scope.displayName,
+                    "relativePath": item.relativePath,
+                    "fileName": item.fileName,
+                    "mimeType": item.mimeType,
+                    "byteSize": item.byteSize,
+                    "note": item.note,
+                ]
+            }
+            let body = (try? JSONSerialization.data(withJSONObject: ["items": encoded])) ?? Data()
+            context.finish(statusCode: 200, headers: headers, body: body)
+
         case ("GET", "device-info"):
             let info: [String: Any] = [
                 "source": "Native WKURLSchemeHandler Offline API",

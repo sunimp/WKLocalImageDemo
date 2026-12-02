@@ -1,6 +1,6 @@
 //
 //  LocalImageWebView.swift
-//  LocalImageBridgeKit
+//  DemoKit
 //
 //  Created by Sun on 2026/12/2.
 //
@@ -10,17 +10,12 @@ import SwiftUI
 import WebKit
 import WKLocalAssetKit
 
-/// 包装 WKWebView，同时注册：
-/// 1. `WKURLSchemeHandler`（方案 1）
-/// 2. `WKScriptMessageHandlerWithReply`（方案 2）
-/// 3. 启动注入脚本 `window.__NATIVE_BRIDGE_CONFIG__`
-/// 4. 响应 Native 选图变化，通过 `window.__ON_NATIVE_SELECT_IMAGE__` 推送给 React H5 执行 fetch
+/// 包装 WKWebView，仅注册 `WKURLSchemeHandler`，加载远端 HTTPS H5 页面。
 public struct LocalImageWebView: UIViewRepresentable {
     public let url: URL
     public let schemeName: String
     public let schemeHandler: LocalImageSchemeHandler
-    public let jsBridgeHandler: LocalImageJSBridgeHandler
-    public let runtimeConfig: [String: Any]
+    public let schemeConfig: [String: Any]
     public let selectedImage: LocalImageItem?
     public let reloadToken: UUID
 
@@ -28,16 +23,14 @@ public struct LocalImageWebView: UIViewRepresentable {
         url: URL,
         schemeName: String,
         schemeHandler: LocalImageSchemeHandler,
-        jsBridgeHandler: LocalImageJSBridgeHandler,
-        runtimeConfig: [String: Any],
+        schemeConfig: [String: Any],
         selectedImage: LocalImageItem?,
         reloadToken: UUID
     ) {
         self.url = url
         self.schemeName = schemeName
         self.schemeHandler = schemeHandler
-        self.jsBridgeHandler = jsBridgeHandler
-        self.runtimeConfig = runtimeConfig
+        self.schemeConfig = schemeConfig
         self.selectedImage = selectedImage
         self.reloadToken = reloadToken
     }
@@ -49,22 +42,13 @@ public struct LocalImageWebView: UIViewRepresentable {
     public func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
         config.allowsInlineMediaPlayback = true
-
-        // 方案 1：注册自定义 Scheme Handler
         config.setURLSchemeHandler(schemeHandler, forURLScheme: schemeName)
 
-        // 方案 2：注册支持异步返回值的 JSBridge
         let userContentController = WKUserContentController()
-        userContentController.addScriptMessageHandler(
-            jsBridgeHandler,
-            contentWorld: .page,
-            name: LocalImageJSBridgeHandler.handlerName
-        )
-
-        if let jsonData = try? JSONSerialization.data(withJSONObject: runtimeConfig),
+        if let jsonData = try? JSONSerialization.data(withJSONObject: schemeConfig),
            let jsonString = String(data: jsonData, encoding: .utf8) {
             let script = WKUserScript(
-                source: "window.__NATIVE_BRIDGE_CONFIG__ = \(jsonString);",
+                source: "window.__NATIVE_SCHEME_CONFIG__ = \(jsonString);",
                 injectionTime: .atDocumentStart,
                 forMainFrameOnly: true
             )
@@ -93,12 +77,6 @@ public struct LocalImageWebView: UIViewRepresentable {
             context.coordinator.lastSelectedImageID = selectedImage.id
             pushSelectedImage(selectedImage, to: uiView)
         }
-    }
-
-    public static func dismantleUIView(_ uiView: WKWebView, coordinator: Coordinator) {
-        uiView.configuration.userContentController.removeScriptMessageHandler(
-            forName: LocalImageJSBridgeHandler.handlerName
-        )
     }
 
     private func pushSelectedImage(_ item: LocalImageItem, to webView: WKWebView) {

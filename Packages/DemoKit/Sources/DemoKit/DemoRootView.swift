@@ -1,6 +1,6 @@
 //
 //  DemoRootView.swift
-//  LocalImageBridgeKit
+//  DemoKit
 //
 //  Created by Sun on 2026/12/2.
 //
@@ -8,7 +8,7 @@
 import SwiftUI
 import WKLocalAssetKit
 
-/// Demo 根视图：明确区分上半区「Native · SwiftUI 本地资源库」与下半区「WKWebView · React H5 容器」。
+/// Demo 根视图：上半区「Native · SwiftUI 本地资源库」+ 下半区「WKWebView · 远端 HTTPS H5」。
 public struct DemoRootView: View {
     @State private var viewModel = LocalImageWebViewModel()
 
@@ -23,9 +23,8 @@ public struct DemoRootView: View {
         .padding(.top, 6)
         .padding(.bottom, 8)
         .background(Color(uiColor: .systemGroupedBackground))
-        .task {
-            await viewModel.startServices()
-            await viewModel.observeForegroundRecovery()
+        .onAppear {
+            viewModel.prepareLocalAssets()
         }
     }
 
@@ -53,7 +52,6 @@ public struct DemoRootView: View {
                 .controlSize(.mini)
             }
 
-            // 来源筛选
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
                     scopeFilterChip(title: "全部", scope: nil)
@@ -63,7 +61,6 @@ public struct DemoRootView: View {
                 }
             }
 
-            // 原生渲染的横向缩略图条（点选后推送给下方 WKWebView H5 去 fetch）
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(viewModel.filteredImages, id: \.id) { item in
@@ -146,13 +143,12 @@ public struct DemoRootView: View {
         .buttonStyle(.plain)
     }
 
-    // MARK: - 下半区：WKWebView · React H5 独立容器（带浏览器地址栏与紫色边界框）
+    // MARK: - 下半区：WKWebView · 远端 HTTPS H5 独立容器
 
     private var webViewContainerSection: some View {
         VStack(spacing: 0) {
-            // WKWebView 浏览器顶栏：一眼区分这里面跑的是 React H5
             HStack(spacing: 8) {
-                Label("WKWebView · H5", systemImage: "globe")
+                Label("WKWebView · HTTPS", systemImage: "lock.fill")
                     .font(.caption.weight(.bold))
                     .foregroundStyle(.white)
                     .lineLimit(1)
@@ -161,7 +157,7 @@ public struct DemoRootView: View {
                     .padding(.vertical, 4)
                     .background(Color.indigo, in: Capsule())
 
-                Text(viewModel.webOriginURL?.absoluteString ?? "启动中...")
+                Text(viewModel.remoteWebURL.absoluteString)
                     .font(.system(size: 10, design: .monospaced))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -187,27 +183,14 @@ public struct DemoRootView: View {
                 Divider()
             }
 
-            if let url = viewModel.webOriginURL,
-               let schemeHandler = viewModel.schemeHandler,
-               let jsBridgeHandler = viewModel.jsBridgeHandler {
-                LocalImageWebView(
-                    url: url,
-                    schemeName: viewModel.schemeName,
-                    schemeHandler: schemeHandler,
-                    jsBridgeHandler: jsBridgeHandler,
-                    runtimeConfig: viewModel.buildRuntimeConfig(),
-                    selectedImage: viewModel.selectedImage,
-                    reloadToken: viewModel.reloadToken
-                )
-            } else {
-                VStack(spacing: 10) {
-                    ProgressView()
-                    Text(viewModel.statusMessage)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
+            LocalImageWebView(
+                url: viewModel.remoteWebURL,
+                schemeName: viewModel.schemeName,
+                schemeHandler: viewModel.schemeHandler,
+                schemeConfig: viewModel.buildSchemeConfig(),
+                selectedImage: viewModel.selectedImage,
+                reloadToken: viewModel.reloadToken
+            )
         }
         .background(Color(uiColor: .secondarySystemGroupedBackground))
         .clipShape(RoundedRectangle(cornerRadius: 14))

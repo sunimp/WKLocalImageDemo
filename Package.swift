@@ -15,13 +15,11 @@ let package = Package(
         .iOS(.v17),
     ],
     products: [
-        // 聚合伞模块：外部项目只需依赖此产品即可使用全部三种本地资源桥接方案。
+        // 聚合伞模块：外部项目直接依赖此产品即可使用 WKURLSchemeHandler 本地资源方案。
         .library(name: "WKLocalAssetKit", targets: ["WKLocalAssetKit"]),
         // 按需单模块引入：
         .library(name: "WKLocalAssetCore", targets: ["WKLocalAssetCore"]),
         .library(name: "WKSchemeAssetHandler", targets: ["WKSchemeAssetHandler"]),
-        .library(name: "WKJSBridgeAssetChannel", targets: ["WKJSBridgeAssetChannel"]),
-        .library(name: "WKLoopbackAssetServer", targets: ["WKLoopbackAssetServer"]),
     ],
     targets: [
         .target(
@@ -34,22 +32,10 @@ let package = Package(
             swiftSettings: swiftSettings
         ),
         .target(
-            name: "WKJSBridgeAssetChannel",
-            dependencies: ["WKLocalAssetCore"],
-            swiftSettings: swiftSettings
-        ),
-        .target(
-            name: "WKLoopbackAssetServer",
-            dependencies: ["WKLocalAssetCore"],
-            swiftSettings: swiftSettings
-        ),
-        .target(
             name: "WKLocalAssetKit",
             dependencies: [
                 "WKLocalAssetCore",
                 "WKSchemeAssetHandler",
-                "WKJSBridgeAssetChannel",
-                "WKLoopbackAssetServer",
             ],
             swiftSettings: swiftSettings
         ),
@@ -58,8 +44,6 @@ let package = Package(
             dependencies: [
                 "WKLocalAssetCore",
                 "WKSchemeAssetHandler",
-                "WKJSBridgeAssetChannel",
-                "WKLoopbackAssetServer",
             ],
             swiftSettings: swiftSettings
         ),

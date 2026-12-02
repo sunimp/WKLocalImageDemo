@@ -1,6 +1,6 @@
 //
 //  LocalImageWebViewModel.swift
-//  LocalImageBridgeKit
+//  DemoKit
 //
 //  Created by Sun on 2026/12/2.
 //
@@ -11,40 +11,44 @@ import Observation
 import UIKit
 import WKLocalAssetKit
 
-/// 基于 iOS 17 `@Observable` 与 Swift Concurrency 协调三种本地图片桥接方案与双 Loopback 服务。
+/// 基于 iOS 17 `@Observable` 管理本地图片仓储与 `WKURLSchemeHandler` 实例，
+/// WKWebView 直接加载远端 HTTPS React 页面（部署于 GitHub Pages）。
 @Observable
 @MainActor
 public final class LocalImageWebViewModel {
-    public private(set) var webOriginURL: URL?
-    public private(set) var imageServerBaseURL = ""
-    public private(set) var statusMessage = "正在启动本地桥接服务..."
-    public private(set) var reloadToken = UUID()
+    /// 远端 HTTPS H5 页面地址（GitHub Pages）。
+    public static let defaultRemoteHTTPSURL = URL(string: "https://sunimp.github.io/WKLocalImageDemo-Web/")!
+    /// CORS 精确白名单 Origin。
+    public static let defaultAllowedOrigin = "https://sunimp.github.io"
 
-    /// Native 侧管理的本地图片列表与当前选中项，选中变化会实时推送给 WKWebView H5 去 fetch。
+    public let remoteWebURL: URL
+    public let schemeName: String
+    public let repository: LocalImageRepository
+    public let schemeHandler: LocalImageSchemeHandler
+
     public private(set) var images: [LocalImageItem] = []
     public var selectedScopeFilter: ImageSourceScope?
     public private(set) var selectedImage: LocalImageItem?
-
-    public let repository: LocalImageRepository
-    public let schemeName: String
-    public private(set) var schemeHandler: LocalImageSchemeHandler?
-    public private(set) var jsBridgeHandler: LocalImageJSBridgeHandler?
-
-    @ObservationIgnored
-    private var staticWebServer: StaticWebHTTPServer?
-    @ObservationIgnored
-    private var imageHTTPServer: LocalImageHTTPServer?
+    public private(set) var reloadToken = UUID()
 
     public init(
         bundle: Bundle = .main,
+        remoteWebURL: URL = LocalImageWebViewModel.defaultRemoteHTTPSURL,
+        allowedOrigin: String = LocalImageWebViewModel.defaultAllowedOrigin,
         schemeName: String = LocalImageSchemeHandler.defaultScheme
     ) {
-        self.repository = LocalImageRepository.makeDefault(bundle: bundle)
+        self.remoteWebURL = remoteWebURL
         self.schemeName = schemeName
+        let repo = LocalImageRepository.makeDefault(bundle: bundle)
+        self.repository = repo
 
-        let webDistURL = (bundle.resourceURL ?? bundle.bundleURL)
-            .appending(path: "WebDist", directoryHint: .isDirectory)
-        self.staticWebServer = StaticWebHTTPServer(webRootDirectory: webDistURL)
+        let corsPolicy = CORSPolicy(allowedOrigins: [allowedOrigin])
+        self.schemeHandler = LocalImageSchemeHandler(
+            scheme: schemeName,
+            repository: repo,
+            corsPolicy: corsPolicy,
+            plugins: [DemoSchemeRoutesPlugin(repository: repo)]
+        )
     }
 
     public var filteredImages: [LocalImageItem] {
@@ -52,42 +56,9 @@ public final class LocalImageWebViewModel {
         return images.filter { $0.scope == selectedScopeFilter }
     }
 
-    /// 启动双 Loopback 服务并初始化三种桥接通道。
-    public func startServices() async {
-        do {
-            try repository.prepareSandboxSeedsIfNeeded()
-            refreshImages()
-
-            guard let staticWebServer else { return }
-            let webPort = try await staticWebServer.start()
-            let origin = "http://127.0.0.1:\(webPort)"
-
-            let corsPolicy = CORSPolicy(allowedOrigins: [origin])
-
-            let imageServer = LocalImageHTTPServer(
-                repository: repository,
-                corsPolicy: corsPolicy
-            )
-            let imagePort = try await imageServer.start()
-            self.imageHTTPServer = imageServer
-
-            self.schemeHandler = LocalImageSchemeHandler(
-                scheme: schemeName,
-                repository: repository,
-                corsPolicy: corsPolicy,
-                plugins: [DemoSchemeRoutesPlugin(repository: repository)]
-            )
-
-            self.jsBridgeHandler = LocalImageJSBridgeHandler(repository: repository) { [weak self] in
-                self?.buildRuntimeConfig() ?? [:]
-            }
-
-            self.imageServerBaseURL = "http://127.0.0.1:\(imagePort)"
-            self.webOriginURL = URL(string: "\(origin)/index.html")
-            self.statusMessage = "H5 :\(webPort) · Image API :\(imagePort) · \(schemeName)://"
-        } catch {
-            self.statusMessage = "启动失败: \(error.localizedDescription)"
-        }
+    public func prepareLocalAssets() {
+        try? repository.prepareSandboxSeedsIfNeeded()
+        refreshImages()
     }
 
     public func refreshImages() {
@@ -102,7 +73,6 @@ public final class LocalImageWebViewModel {
         selectedImage = item
     }
 
-    /// Native 侧直接加载缩略图用于 SwiftUI 展示。
     public func loadNativeThumbnail(for item: LocalImageItem) -> UIImage? {
         guard let payload = try? repository.loadImage(scope: item.scope, relativePath: item.relativePath) else {
             return nil
@@ -110,7 +80,6 @@ public final class LocalImageWebViewModel {
         return UIImage(data: payload.data)
     }
 
-    /// 在 Native 侧动态生成一张带时间戳的沙盒 PNG 并立刻选中（同步驱动 H5 fetch）。
     public func createDynamicSandboxImage() {
         let now = Date.now
         let timestamp = Int(now.timeIntervalSince1970)
@@ -130,20 +99,9 @@ public final class LocalImageWebViewModel {
         }
     }
 
-    /// 结构化并发监听 App 回前台通知流，自动确保 Loopback HTTP Server 存活。
-    public func observeForegroundRecovery() async {
-        for await _ in NotificationCenter.default.notifications(named: UIApplication.willEnterForegroundNotification) {
-            await recoverLoopbackServersIfNeeded()
-        }
-    }
-
-    public func buildRuntimeConfig() -> [String: Any] {
+    public func buildSchemeConfig() -> [String: Any] {
         var config: [String: Any] = [
             "scheme": schemeName,
-            "jsBridgeHandler": LocalImageJSBridgeHandler.handlerName,
-            "webOrigin": staticWebServer?.baseURLString ?? "",
-            "loopbackBaseUrl": imageHTTPServer?.baseURLString ?? "",
-            "loopbackToken": imageHTTPServer?.authToken ?? "",
             "iosVersion": UIDevice.current.systemVersion,
         ]
         if let selectedImage {
@@ -154,20 +112,6 @@ public final class LocalImageWebViewModel {
 
     public func reloadWebView() {
         reloadToken = UUID()
-    }
-
-    private func recoverLoopbackServersIfNeeded() async {
-        do {
-            if let staticWebServer, !staticWebServer.isRunning {
-                _ = try await staticWebServer.start()
-            }
-            if let imageHTTPServer, !imageHTTPServer.isRunning {
-                let newPort = try await imageHTTPServer.start()
-                imageServerBaseURL = "http://127.0.0.1:\(newPort)"
-            }
-        } catch {
-            statusMessage = "前台恢复服务失败: \(error.localizedDescription)"
-        }
     }
 
     private func renderSandboxPNG(title: String, subtitle: String) -> Data? {
